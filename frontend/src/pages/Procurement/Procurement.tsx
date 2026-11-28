@@ -10,6 +10,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import DownloadIcon from "@mui/icons-material/Download";
 import { useTranslation } from "react-i18next";
 import { useUserPermissions } from "../../hooks/useUserPermissions";
 import { procurementService } from "../../services/procurementService";
@@ -52,6 +53,12 @@ function Procurement() {
   const [snackbar, setSnackbar] = useState({
     open: false, message: "", severity: "success" as "success" | "error",
   });
+
+  // File states
+  const [approvalFile, setApprovalFile] = useState<File | null>(null);
+  const [boletoFile, setBoletoFile] = useState<File | null>(null);
+  const [paymentReceiptFile, setPaymentReceiptFile] = useState<File | null>(null);
+  const [purchaseDataFile, setPurchaseDataFile] = useState<File | null>(null);
 
   const loadData = async () => {
     try {
@@ -96,12 +103,20 @@ function Procurement() {
         formDate: new Date().toISOString().split("T")[0],
       });
     }
+    setApprovalFile(null);
+    setBoletoFile(null);
+    setPaymentReceiptFile(null);
+    setPurchaseDataFile(null);
     setOpenDialog(true);
   };
 
   const handleCloseDialog = () => {
     setOpenDialog(false);
     setEditingRequest(null);
+    setApprovalFile(null);
+    setBoletoFile(null);
+    setPaymentReceiptFile(null);
+    setPurchaseDataFile(null);
   };
 
   const handleSave = async () => {
@@ -115,34 +130,60 @@ function Procurement() {
     }
 
     try {
-      const payload = {
-        requestNumber: formData.requestNumber,
-        item: formData.item, itemId: formData.itemId || "",
-        requesterName: formData.requesterName,
-        department: formData.department, floor: formData.floor,
-        project: formData.project, responsible: formData.responsible || "",
-        briefDescription: formData.briefDescription || "",
-        supplier: formData.supplier || "", productLink: formData.productLink || "",
-        unitPrice: Number(formData.unitPrice) || 0,
-        quantity: Number(formData.quantity) || 0,
-        shippingCost: Number(formData.shippingCost) || 0,
-        total: Number(formData.total) || 0,
-        classification: formData.classification, paymentMethod: formData.paymentMethod,
-        priority: formData.priority, status: formData.status,
-        formDate: formData.formDate ? new Date(formData.formDate).toISOString() : new Date().toISOString(),
-        purchaseDeadline: formData.purchaseDeadline ? new Date(formData.purchaseDeadline).toISOString() : null,
-        approvedBy: formData.approvedBy || "",
-        approvalDate: formData.approvalDate ? new Date(formData.approvalDate).toISOString() : null,
-        approvalDocumentPath: formData.approvalDocumentPath || "",
-        ticketLink: formData.ticketLink || "",
-        invoiceNumber: formData.invoiceNumber || "",
-        boletoDueDate: formData.boletoDueDate ? new Date(formData.boletoDueDate).toISOString() : null,
-        paymentDate: formData.paymentDate ? new Date(formData.paymentDate).toISOString() : null,
-        boletoFilePath: formData.boletoFilePath || "",
-        paymentReceiptPath: formData.paymentReceiptPath || "",
-        expectedDeliveryDate: formData.expectedDeliveryDate ? new Date(formData.expectedDeliveryDate).toISOString() : null,
-        purchaseDataFilePath: formData.purchaseDataFilePath || "",
-      };
+      const payload = new FormData();
+      if (editingRequest) payload.append("Id", String(editingRequest.id));
+
+      // Basic info
+      payload.append("RequestNumber", formData.requestNumber || "");
+      payload.append("Item", formData.item);
+      payload.append("ItemId", formData.itemId || "");
+      payload.append("RequesterName", formData.requesterName);
+      payload.append("Department", formData.department);
+      payload.append("Floor", formData.floor);
+      payload.append("Project", formData.project);
+      payload.append("Responsible", formData.responsible || "");
+      payload.append("BriefDescription", formData.briefDescription || "");
+
+      // Purchase
+      payload.append("Supplier", formData.supplier || "");
+      payload.append("ProductLink", formData.productLink || "");
+      payload.append("UnitPrice", String(formData.unitPrice || 0));
+      payload.append("Quantity", String(formData.quantity || 0));
+      payload.append("ShippingCost", String(formData.shippingCost || 0));
+      payload.append("Total", String(formData.total || 0));
+      payload.append("Classification", formData.classification);
+      payload.append("PaymentMethod", formData.paymentMethod);
+
+      // Control
+      payload.append("Priority", formData.priority);
+      payload.append("Status", formData.status);
+      payload.append("FormDate", formData.formDate ? new Date(formData.formDate).toISOString() : new Date().toISOString());
+      if (formData.purchaseDeadline) payload.append("PurchaseDeadline", new Date(formData.purchaseDeadline).toISOString());
+      payload.append("TicketLink", formData.ticketLink || "");
+
+      // Approval
+      payload.append("ApprovedBy", formData.approvedBy || "");
+      if (formData.approvalDate) payload.append("ApprovalDate", new Date(formData.approvalDate).toISOString());
+
+      // Payment
+      payload.append("InvoiceNumber", formData.invoiceNumber || "");
+      if (formData.boletoDueDate) payload.append("BoletoDueDate", new Date(formData.boletoDueDate).toISOString());
+      if (formData.paymentDate) payload.append("PaymentDate", new Date(formData.paymentDate).toISOString());
+
+      // Delivery
+      if (formData.expectedDeliveryDate) payload.append("ExpectedDeliveryDate", new Date(formData.expectedDeliveryDate).toISOString());
+
+      // Keep existing file paths (if editing and no new file)
+      payload.append("ApprovalDocumentPath", formData.approvalDocumentPath || "");
+      payload.append("BoletoFilePath", formData.boletoFilePath || "");
+      payload.append("PaymentReceiptPath", formData.paymentReceiptPath || "");
+      payload.append("PurchaseDataFilePath", formData.purchaseDataFilePath || "");
+
+      // Add new files if any
+      if (approvalFile) payload.append("approvalFile", approvalFile);
+      if (boletoFile) payload.append("boletoFile", boletoFile);
+      if (paymentReceiptFile) payload.append("paymentReceiptFile", paymentReceiptFile);
+      if (purchaseDataFile) payload.append("purchaseDataFile", purchaseDataFile);
 
       if (editingRequest) {
         await procurementService.update(editingRequest.id, payload);
@@ -155,7 +196,32 @@ function Procurement() {
       loadData();
     } catch (error: any) {
       console.error("Error saving procurement request:", error);
-      const errorMessage = error?.response?.data?.message || t("procurement.failedSave");
+      console.error("Response data:", error?.response?.data);
+      console.error("Response status:", error?.response?.status);
+
+      let errorMessage = "Failed to save procurement request";
+
+      if (error?.response?.data) {
+        if (typeof error.response.data === "string") {
+          errorMessage = error.response.data;
+        } else if (error.response.data.message) {
+          errorMessage = error.response.data.message;
+        } else if (error.response.data.title) {
+          errorMessage = error.response.data.title;
+        } else if (error.response.data.errors) {
+          // ASP.NET validation errors
+          const errors = error.response.data.errors;
+          const firstKey = Object.keys(errors)[0];
+          errorMessage = `${firstKey}: ${errors[firstKey][0]}`;
+        } else if (error.response.data.detail) {
+          errorMessage = error.response.data.detail;
+        } else {
+          errorMessage = JSON.stringify(error.response.data);
+        }
+      } else if (error?.message) {
+        errorMessage = error.message;
+      }
+
       setSnackbar({ open: true, message: errorMessage, severity: "error" });
     }
   };
@@ -170,6 +236,23 @@ function Procurement() {
         const errorMessage = error?.response?.data?.message || t("procurement.failedDelete");
         setSnackbar({ open: true, message: errorMessage, severity: "error" });
       }
+    }
+  };
+
+  const handleDownload = async (id: number, fileType: string, name: string) => {
+    try {
+      const blob = await procurementService.download(id, fileType);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Download error:", error);
+      setSnackbar({ open: true, message: "Failed to download file", severity: "error" });
     }
   };
 
@@ -358,7 +441,16 @@ function Procurement() {
                 <Grid item xs={12} sm={4}><TextField label={t("procurement.approvedBy")} fullWidth value={formData.approvedBy} onChange={(e) => setFormData({ ...formData, approvedBy: e.target.value })} /></Grid>
                 <Grid item xs={12} sm={4}><TextField label={t("procurement.approvalDate")} type="date" fullWidth value={formData.approvalDate} onChange={(e) => setFormData({ ...formData, approvalDate: e.target.value })} InputLabelProps={{ shrink: true }} /></Grid>
                 <Grid item xs={12} sm={4}>
-                  <TextField label={t("procurement.approvalDocument")} fullWidth placeholder={t("procurement.approvalDocumentPlaceholder")} value={formData.approvalDocumentPath} onChange={(e) => setFormData({ ...formData, approvalDocumentPath: e.target.value })} InputProps={{ endAdornment: (<IconButton component="label" size="small"><CloudUploadIcon /><input type="file" hidden onChange={(e) => { if (e.target.files?.[0]) setFormData({ ...formData, approvalDocumentPath: e.target.files[0].name }); }} /></IconButton>) }} />
+                  <Button variant="outlined" component="label" startIcon={<CloudUploadIcon />} fullWidth sx={{ py: 1.5 }}>
+                    {approvalFile ? approvalFile.name : t("procurement.approvalDocument")}
+                    <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => { if (e.target.files?.[0]) setApprovalFile(e.target.files[0]); }} />
+                  </Button>
+                  {editingRequest?.approvalDocumentPath && !approvalFile && (
+                    <Typography variant="caption" sx={{ color: "info.main", display: "block", mt: 0.5, cursor: "pointer" }}
+                      onClick={() => handleDownload(editingRequest.id, "approval", "approval.pdf")}>
+                      📎 Download current
+                    </Typography>
+                  )}
                 </Grid>
               </Grid>
             </Box>
@@ -372,10 +464,28 @@ function Procurement() {
                 <Grid item xs={12} sm={4}><TextField label={t("procurement.boletoDueDate")} type="date" fullWidth value={formData.boletoDueDate} onChange={(e) => setFormData({ ...formData, boletoDueDate: e.target.value })} InputLabelProps={{ shrink: true }} /></Grid>
                 <Grid item xs={12} sm={4}><TextField label={t("procurement.paymentDate")} type="date" fullWidth value={formData.paymentDate} onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })} InputLabelProps={{ shrink: true }} /></Grid>
                 <Grid item xs={12} sm={6}>
-                  <TextField label={t("procurement.boletoFile")} fullWidth placeholder={t("procurement.boletoFilePlaceholder")} value={formData.boletoFilePath} onChange={(e) => setFormData({ ...formData, boletoFilePath: e.target.value })} InputProps={{ endAdornment: (<IconButton component="label" size="small"><CloudUploadIcon /><input type="file" hidden onChange={(e) => { if (e.target.files?.[0]) setFormData({ ...formData, boletoFilePath: e.target.files[0].name }); }} /></IconButton>) }} />
+                  <Button variant="outlined" component="label" startIcon={<CloudUploadIcon />} fullWidth sx={{ py: 1.5 }}>
+                    {boletoFile ? boletoFile.name : t("procurement.boletoFile")}
+                    <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => { if (e.target.files?.[0]) setBoletoFile(e.target.files[0]); }} />
+                  </Button>
+                  {editingRequest?.boletoFilePath && !boletoFile && (
+                    <Typography variant="caption" sx={{ color: "info.main", display: "block", mt: 0.5, cursor: "pointer" }}
+                      onClick={() => handleDownload(editingRequest.id, "boleto", "boleto.pdf")}>
+                      📎 Download current
+                    </Typography>
+                  )}
                 </Grid>
                 <Grid item xs={12} sm={6}>
-                  <TextField label={t("procurement.paymentReceipt")} fullWidth placeholder={t("procurement.paymentReceiptPlaceholder")} value={formData.paymentReceiptPath} onChange={(e) => setFormData({ ...formData, paymentReceiptPath: e.target.value })} InputProps={{ endAdornment: (<IconButton component="label" size="small"><CloudUploadIcon /><input type="file" hidden onChange={(e) => { if (e.target.files?.[0]) setFormData({ ...formData, paymentReceiptPath: e.target.files[0].name }); }} /></IconButton>) }} />
+                  <Button variant="outlined" component="label" startIcon={<CloudUploadIcon />} fullWidth sx={{ py: 1.5 }}>
+                    {paymentReceiptFile ? paymentReceiptFile.name : t("procurement.paymentReceipt")}
+                    <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => { if (e.target.files?.[0]) setPaymentReceiptFile(e.target.files[0]); }} />
+                  </Button>
+                  {editingRequest?.paymentReceiptPath && !paymentReceiptFile && (
+                    <Typography variant="caption" sx={{ color: "info.main", display: "block", mt: 0.5, cursor: "pointer" }}
+                      onClick={() => handleDownload(editingRequest.id, "receipt", "receipt.pdf")}>
+                      📎 Download current
+                    </Typography>
+                  )}
                 </Grid>
               </Grid>
             </Box>
@@ -387,7 +497,16 @@ function Procurement() {
               <Grid container spacing={2}>
                 <Grid item xs={12} sm={6}><TextField label={t("procurement.expectedDeliveryDate")} type="date" fullWidth value={formData.expectedDeliveryDate} onChange={(e) => setFormData({ ...formData, expectedDeliveryDate: e.target.value })} InputLabelProps={{ shrink: true }} /></Grid>
                 <Grid item xs={12} sm={6}>
-                  <TextField label={t("procurement.purchaseDataFile")} fullWidth placeholder={t("procurement.purchaseDataFilePlaceholder")} value={formData.purchaseDataFilePath} onChange={(e) => setFormData({ ...formData, purchaseDataFilePath: e.target.value })} InputProps={{ endAdornment: (<IconButton component="label" size="small"><CloudUploadIcon /><input type="file" hidden onChange={(e) => { if (e.target.files?.[0]) setFormData({ ...formData, purchaseDataFilePath: e.target.files[0].name }); }} /></IconButton>) }} />
+                  <Button variant="outlined" component="label" startIcon={<CloudUploadIcon />} fullWidth sx={{ py: 1.5 }}>
+                    {purchaseDataFile ? purchaseDataFile.name : t("procurement.purchaseDataFile")}
+                    <input type="file" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={(e) => { if (e.target.files?.[0]) setPurchaseDataFile(e.target.files[0]); }} />
+                  </Button>
+                  {editingRequest?.purchaseDataFilePath && !purchaseDataFile && (
+                    <Typography variant="caption" sx={{ color: "info.main", display: "block", mt: 0.5, cursor: "pointer" }}
+                      onClick={() => handleDownload(editingRequest.id, "purchaseData", "purchase-data.pdf")}>
+                      📎 Download current
+                    </Typography>
+                  )}
                 </Grid>
               </Grid>
             </Box>

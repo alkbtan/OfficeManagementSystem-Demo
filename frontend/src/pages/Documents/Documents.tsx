@@ -9,6 +9,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
+import DownloadIcon from "@mui/icons-material/Download";
 import { useTranslation } from "react-i18next";
 import { useUserPermissions } from "../../hooks/useUserPermissions";
 import { documentService } from "../../services/documentService";
@@ -133,6 +134,28 @@ function Documents() {
     }
   };
 
+  const handleDownload = async (doc: Document) => {
+    try {
+      if (!doc.filePath) {
+        showSnackbar("No file attached to this document", "warning");
+        return;
+      }
+
+      const blob = await documentService.download(doc.id);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", doc.name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Error downloading file:", error);
+      showSnackbar("Failed to download file", "error");
+    }
+  };
+
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
@@ -199,6 +222,11 @@ function Documents() {
                       />
                     </Box>
                     <Box>
+                      {doc.filePath && (
+                        <IconButton size="small" color="info" onClick={() => handleDownload(doc)}>
+                          <DownloadIcon />
+                        </IconButton>
+                      )}
                       {canEdit(doc.createdBy) && (
                         <IconButton size="small" color="primary" onClick={() => handleOpenDialog(doc)}>
                           <EditIcon />
@@ -273,6 +301,11 @@ function Documents() {
               {selectedFile && (
                 <Typography variant="caption" sx={{ color: "success.main", display: "block", mt: 0.5 }}>
                   ✅ {selectedFile.name} ({(selectedFile.size / 1024).toFixed(1)} KB)
+                </Typography>
+              )}
+              {editingDocument?.filePath && !selectedFile && (
+                <Typography variant="caption" sx={{ color: "info.main", display: "block", mt: 0.5 }}>
+                  📎 Current file: {formatFileSize(editingDocument.fileSize)} (leave empty to keep)
                 </Typography>
               )}
             </Grid>

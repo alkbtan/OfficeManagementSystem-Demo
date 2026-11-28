@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Authorization;
+﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OfficeManagementAPI.Data;
@@ -13,16 +13,19 @@ namespace OfficeManagementAPI.Controllers;
 public class ProcurementController : ControllerBase
 {
     private readonly ApplicationDbContext _context;
+    private readonly IWebHostEnvironment _environment;
 
-    public ProcurementController(ApplicationDbContext context)
+    public ProcurementController(ApplicationDbContext context, IWebHostEnvironment environment)
     {
         _context = context;
+        _environment = environment;
     }
 
-    private string CurrentUsername => User.FindFirst(ClaimTypes.Name)?.Value ?? "";
-    private string CurrentRole => User.FindFirst(ClaimTypes.Role)?.Value ?? "";
+    private string CurrentUsername => User.FindFirst(ClaimTypes.Name)?.Value ?? string.Empty;
+    private string CurrentRole => User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
     private bool CanDeleteAny => CurrentRole == "Admin" || CurrentRole == "Manager";
 
+    // GET: api/Procurement
     [HttpGet]
     public async Task<ActionResult<IEnumerable<ProcurementRequest>>> GetAll()
     {
@@ -31,23 +34,34 @@ public class ProcurementController : ControllerBase
             .ToListAsync();
     }
 
+    // GET: api/Procurement/{id}
     [HttpGet("{id}")]
     public async Task<ActionResult<ProcurementRequest>> GetById(int id)
     {
         var request = await _context.ProcurementRequests.FindAsync(id);
         if (request == null)
-            return NotFound();
+            return NotFound(new { message = "Procurement request not found" });
         return request;
     }
 
+    // POST: api/Procurement
     [HttpPost]
-    public async Task<ActionResult<ProcurementRequest>> Create([FromBody] ProcurementRequest request)
+    [RequestSizeLimit(50 * 1024 * 1024)]
+    public async Task<ActionResult<ProcurementRequest>> Create(
+        [FromForm] ProcurementRequest request,
+        IFormFile? approvalFile,
+        IFormFile? boletoFile,
+        IFormFile? paymentReceiptFile,
+        IFormFile? purchaseDataFile)
     {
         if (string.IsNullOrWhiteSpace(request.Item))
             return BadRequest(new { message = "Item is required" });
 
         if (string.IsNullOrWhiteSpace(request.RequesterName))
             return BadRequest(new { message = "Requester Name is required" });
+
+        if (string.IsNullOrWhiteSpace(request.Department))
+            request.Department = "QA";
 
         if (string.IsNullOrWhiteSpace(request.RequestNumber))
         {
@@ -56,14 +70,61 @@ public class ProcurementController : ControllerBase
             request.RequestNumber = $"PR-{year}-{count:D3}";
         }
 
+        // Normalize string fields
+        request.ItemId = request.ItemId ?? string.Empty;
+        request.Floor = request.Floor ?? string.Empty;
+        request.Project = request.Project ?? string.Empty;
+        request.Responsible = request.Responsible ?? string.Empty;
+        request.BriefDescription = request.BriefDescription ?? string.Empty;
+        request.Supplier = request.Supplier ?? string.Empty;
+        request.ProductLink = request.ProductLink ?? string.Empty;
+        request.Classification = string.IsNullOrWhiteSpace(request.Classification) ? "One-Time Payment" : request.Classification;
+        request.PaymentMethod = string.IsNullOrWhiteSpace(request.PaymentMethod) ? "PIX" : request.PaymentMethod;
+        request.Priority = string.IsNullOrWhiteSpace(request.Priority) ? "Medium" : request.Priority;
+        request.Status = string.IsNullOrWhiteSpace(request.Status) ? "Collecting Information" : request.Status;
+        request.ApprovedBy = request.ApprovedBy ?? string.Empty;
+        request.TicketLink = request.TicketLink ?? string.Empty;
+        request.InvoiceNumber = request.InvoiceNumber ?? string.Empty;
+
+        // Calculate total amount
         request.Total = (request.UnitPrice * request.Quantity) + request.ShippingCost;
 
-        request.FormDate = EnsureUtc(request.FormDate);
+        // Ensure UTC dates for PostgreSQL
+        request.FormDate = request.FormDate == default ? DateTime.UtcNow : EnsureUtc(request.FormDate);
         request.PurchaseDeadline = EnsureUtcNullable(request.PurchaseDeadline);
         request.ApprovalDate = EnsureUtcNullable(request.ApprovalDate);
         request.BoletoDueDate = EnsureUtcNullable(request.BoletoDueDate);
         request.PaymentDate = EnsureUtcNullable(request.PaymentDate);
         request.ExpectedDeliveryDate = EnsureUtcNullable(request.ExpectedDeliveryDate);
+
+        // Process optional file uploads
+        if (approvalFile != null && approvalFile.Length > 0)
+        {
+            var result = await SaveFileAsync(approvalFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            request.ApprovalDocumentPath = result.FilePath!;
+        }
+
+        if (boletoFile != null && boletoFile.Length > 0)
+        {
+            var result = await SaveFileAsync(boletoFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            request.BoletoFilePath = result.FilePath!;
+        }
+
+        if (paymentReceiptFile != null && paymentReceiptFile.Length > 0)
+        {
+            var result = await SaveFileAsync(paymentReceiptFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            request.PaymentReceiptPath = result.FilePath!;
+        }
+
+        if (purchaseDataFile != null && purchaseDataFile.Length > 0)
+        {
+            var result = await SaveFileAsync(purchaseDataFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            request.PurchaseDataFilePath = result.FilePath!;
+        }
 
         request.CreatedBy = CurrentUsername;
         request.CreatedAt = DateTime.UtcNow;
@@ -74,8 +135,16 @@ public class ProcurementController : ControllerBase
         return Ok(request);
     }
 
+    // PUT: api/Procurement/{id}
     [HttpPut("{id}")]
-    public async Task<IActionResult> Update(int id, [FromBody] ProcurementRequest request)
+    [RequestSizeLimit(50 * 1024 * 1024)]
+    public async Task<IActionResult> Update(
+        int id,
+        [FromForm] ProcurementRequest request,
+        IFormFile? approvalFile,
+        IFormFile? boletoFile,
+        IFormFile? paymentReceiptFile,
+        IFormFile? purchaseDataFile)
     {
         var existingRequest = await _context.ProcurementRequests.FindAsync(id);
         if (existingRequest == null)
@@ -90,16 +159,20 @@ public class ProcurementController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.RequesterName))
             return BadRequest(new { message = "Requester Name is required" });
 
-        existingRequest.RequestNumber = request.RequestNumber;
+        // Update basic information
+        if (!string.IsNullOrWhiteSpace(request.RequestNumber))
+            existingRequest.RequestNumber = request.RequestNumber;
+
         existingRequest.Item = request.Item;
         existingRequest.ItemId = request.ItemId ?? string.Empty;
         existingRequest.RequesterName = request.RequesterName;
-        existingRequest.Department = request.Department;
+        existingRequest.Department = string.IsNullOrWhiteSpace(request.Department) ? existingRequest.Department : request.Department;
         existingRequest.Floor = request.Floor ?? string.Empty;
         existingRequest.Project = request.Project ?? string.Empty;
         existingRequest.Responsible = request.Responsible ?? string.Empty;
         existingRequest.BriefDescription = request.BriefDescription ?? string.Empty;
 
+        // Update purchase details
         existingRequest.Supplier = request.Supplier ?? string.Empty;
         existingRequest.ProductLink = request.ProductLink ?? string.Empty;
         existingRequest.UnitPrice = request.UnitPrice;
@@ -109,44 +182,80 @@ public class ProcurementController : ControllerBase
         existingRequest.Classification = request.Classification ?? "One-Time Payment";
         existingRequest.PaymentMethod = request.PaymentMethod ?? "PIX";
 
+        // Update control and dates
         existingRequest.Priority = request.Priority ?? "Medium";
         existingRequest.Status = request.Status ?? "Collecting Information";
-        existingRequest.FormDate = EnsureUtc(request.FormDate);
+        existingRequest.FormDate = request.FormDate == default ? existingRequest.FormDate : EnsureUtc(request.FormDate);
         existingRequest.PurchaseDeadline = EnsureUtcNullable(request.PurchaseDeadline);
-
-        existingRequest.ApprovedBy = request.ApprovedBy ?? string.Empty;
-        existingRequest.ApprovalDate = EnsureUtcNullable(request.ApprovalDate);
-        existingRequest.ApprovalDocumentPath = request.ApprovalDocumentPath ?? string.Empty;
         existingRequest.TicketLink = request.TicketLink ?? string.Empty;
 
+        // Update approval and payment
+        existingRequest.ApprovedBy = request.ApprovedBy ?? string.Empty;
+        existingRequest.ApprovalDate = EnsureUtcNullable(request.ApprovalDate);
         existingRequest.InvoiceNumber = request.InvoiceNumber ?? string.Empty;
         existingRequest.BoletoDueDate = EnsureUtcNullable(request.BoletoDueDate);
         existingRequest.PaymentDate = EnsureUtcNullable(request.PaymentDate);
-        existingRequest.BoletoFilePath = request.BoletoFilePath ?? string.Empty;
-        existingRequest.PaymentReceiptPath = request.PaymentReceiptPath ?? string.Empty;
-
         existingRequest.ExpectedDeliveryDate = EnsureUtcNullable(request.ExpectedDeliveryDate);
-        existingRequest.PurchaseDataFilePath = request.PurchaseDataFilePath ?? string.Empty;
+
+        // Replace attached files only when new ones are uploaded
+        if (approvalFile != null && approvalFile.Length > 0)
+        {
+            DeletePhysicalFile(existingRequest.ApprovalDocumentPath);
+            var result = await SaveFileAsync(approvalFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            existingRequest.ApprovalDocumentPath = result.FilePath!;
+        }
+
+        if (boletoFile != null && boletoFile.Length > 0)
+        {
+            DeletePhysicalFile(existingRequest.BoletoFilePath);
+            var result = await SaveFileAsync(boletoFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            existingRequest.BoletoFilePath = result.FilePath!;
+        }
+
+        if (paymentReceiptFile != null && paymentReceiptFile.Length > 0)
+        {
+            DeletePhysicalFile(existingRequest.PaymentReceiptPath);
+            var result = await SaveFileAsync(paymentReceiptFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            existingRequest.PaymentReceiptPath = result.FilePath!;
+        }
+
+        if (purchaseDataFile != null && purchaseDataFile.Length > 0)
+        {
+            DeletePhysicalFile(existingRequest.PurchaseDataFilePath);
+            var result = await SaveFileAsync(purchaseDataFile);
+            if (!result.Success) return BadRequest(new { message = result.ErrorMessage });
+            existingRequest.PurchaseDataFilePath = result.FilePath!;
+        }
 
         await _context.SaveChangesAsync();
         return Ok(existingRequest);
     }
 
+    // DELETE: api/Procurement/{id}
     [HttpDelete("{id}")]
     public async Task<IActionResult> Delete(int id)
     {
         var request = await _context.ProcurementRequests.FindAsync(id);
         if (request == null)
-            return NotFound();
+            return NotFound(new { message = "Procurement request not found" });
 
         if (!CanDeleteAny && request.CreatedBy != CurrentUsername)
             return Forbid();
+
+        DeletePhysicalFile(request.ApprovalDocumentPath);
+        DeletePhysicalFile(request.BoletoFilePath);
+        DeletePhysicalFile(request.PaymentReceiptPath);
+        DeletePhysicalFile(request.PurchaseDataFilePath);
 
         _context.ProcurementRequests.Remove(request);
         await _context.SaveChangesAsync();
         return NoContent();
     }
 
+    // GET: api/Procurement/status/{status}
     [HttpGet("status/{status}")]
     public async Task<ActionResult<IEnumerable<ProcurementRequest>>> GetByStatus(string status)
     {
@@ -156,6 +265,7 @@ public class ProcurementController : ControllerBase
             .ToListAsync();
     }
 
+    // GET: api/Procurement/stats
     [HttpGet("stats")]
     public async Task<ActionResult<object>> GetStats()
     {
@@ -168,6 +278,113 @@ public class ProcurementController : ControllerBase
         return Ok(new { total, pending, approved, completed, totalAmount });
     }
 
+    // GET: api/Procurement/download/{id}/{fileType}
+    [HttpGet("download/{id}/{fileType}")]
+    public async Task<IActionResult> Download(int id, string fileType)
+    {
+        var request = await _context.ProcurementRequests.FindAsync(id);
+        if (request == null)
+            return NotFound(new { message = "Procurement request not found" });
+
+        string? relativePath = fileType switch
+        {
+            "approval" => request.ApprovalDocumentPath,
+            "boleto" => request.BoletoFilePath,
+            "receipt" => request.PaymentReceiptPath,
+            "purchaseData" => request.PurchaseDataFilePath,
+            _ => null
+        };
+
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return NotFound(new { message = "File not attached" });
+
+        var fullPath = GetPhysicalFilePath(relativePath);
+        if (string.IsNullOrWhiteSpace(fullPath) || !System.IO.File.Exists(fullPath))
+            return NotFound(new { message = "File not found on server" });
+
+        var contentType = GetContentType(fullPath);
+        var fileName = Path.GetFileName(fullPath);
+
+        return PhysicalFile(fullPath, contentType, fileName);
+    }
+
+    private async Task<FileUploadResult> SaveFileAsync(IFormFile file)
+    {
+        var allowedExtensions = new[] { ".pdf", ".xls", ".xlsx", ".doc", ".docx", ".png", ".jpg", ".jpeg" };
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+
+        if (!allowedExtensions.Contains(extension))
+            return new FileUploadResult { Success = false, ErrorMessage = "File type not allowed." };
+
+        const long maxFileSize = 50 * 1024 * 1024;
+        if (file.Length > maxFileSize)
+            return new FileUploadResult { Success = false, ErrorMessage = "File size cannot exceed 50 MB." };
+
+        var webRoot = _environment.WebRootPath;
+        if (string.IsNullOrWhiteSpace(webRoot))
+            webRoot = Path.Combine(_environment.ContentRootPath, "wwwroot");
+
+        var uploadsFolder = Path.Combine(webRoot, "uploads", "procurement");
+        Directory.CreateDirectory(uploadsFolder);
+
+        var uniqueFileName = $"{Guid.NewGuid()}{extension}";
+        var fullFilePath = Path.Combine(uploadsFolder, uniqueFileName);
+
+        await using var stream = new FileStream(fullFilePath, FileMode.Create);
+        await file.CopyToAsync(stream);
+
+        return new FileUploadResult
+        {
+            Success = true,
+            FilePath = $"/uploads/procurement/{uniqueFileName}"
+        };
+    }
+
+    private void DeletePhysicalFile(string? relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return;
+
+        var fullPath = GetPhysicalFilePath(relativePath);
+
+        if (!string.IsNullOrWhiteSpace(fullPath) && System.IO.File.Exists(fullPath))
+        {
+            try { System.IO.File.Delete(fullPath); }
+            catch { /* Ignore file deletion errors */ }
+        }
+    }
+
+    private string? GetPhysicalFilePath(string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            return null;
+
+        var webRoot = _environment.WebRootPath;
+        if (string.IsNullOrWhiteSpace(webRoot))
+            webRoot = Path.Combine(_environment.ContentRootPath, "wwwroot");
+
+        var cleanPath = relativePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+        return Path.Combine(webRoot, cleanPath);
+    }
+
+    private static string GetContentType(string filePath)
+    {
+        var extension = Path.GetExtension(filePath).ToLowerInvariant();
+
+        return extension switch
+        {
+            ".pdf" => "application/pdf",
+            ".doc" => "application/msword",
+            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xls" => "application/vnd.ms-excel",
+            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".png" => "image/png",
+            ".jpg" => "image/jpeg",
+            ".jpeg" => "image/jpeg",
+            _ => "application/octet-stream"
+        };
+    }
+
     private static DateTime EnsureUtc(DateTime value)
     {
         if (value.Kind == DateTimeKind.Utc) return value;
@@ -178,5 +395,12 @@ public class ProcurementController : ControllerBase
     {
         if (!value.HasValue) return null;
         return EnsureUtc(value.Value);
+    }
+
+    private class FileUploadResult
+    {
+        public bool Success { get; set; }
+        public string? FilePath { get; set; }
+        public string? ErrorMessage { get; set; }
     }
 }

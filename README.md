@@ -1,45 +1,21 @@
-# TestFlyQA - Office Management System
+﻿# TestFlyQA - Office Management System
 
-A comprehensive office management system for TestFlyQA.
+Internal full-stack Office Management System built with React, TypeScript, Material UI, ASP.NET Core (.NET 10), and PostgreSQL 16.
 
-## Features
+## Quick Start (Docker Compose - Recommended for IT)
 
-- 👥 Employee Management
-- 💻 Assets Tracking
-- 🛒 Procurement Management (6-stage workflow)
-- 📦 Inventory Control
-- 🗄️ Lockers Management
-- ❄️ AC Management
-- 🔧 Maintenance Tickets
-- 💰 Budget Planning
-- 📊 Reports (Excel/PDF export)
-- 🎉 Events & Sports
-- 📁 Document Management
-- 👤 User Management with JWT auth
-- 🌐 Bilingual (English + Portuguese)
-- 🌙 Dark Mode
+1. Update POSTGRES_PASSWORD in docker-compose.yml (both db and backend services).
+2. Run from the project root directory:
+    docker compose up -d --build
+3. Access the system:
+    - Web UI: http://<server-ip>:8080
+    - API Swagger: http://<server-ip>:5149/swagger
 
-## Tech Stack
+## Default Login Credentials
+Change default passwords immediately after first login.
+- Admin: kinoura.youssef / 123456
+- Admin: admin / admin123
 
-### Backend
-- .NET 10
-- Entity Framework Core
-- PostgreSQL
-- JWT Authentication
-- BCrypt Password Hashing
-
-### Frontend
-- React 18 + TypeScript
-- Vite
-- Material-UI (MUI)
-- React Router
-- i18next
-- Axios
-
-## Setup Instructions
-
-### Backend
-
-1. Navigate to backend:
-   ```bash
-   cd backend/backend
+## Persistent Volumes
+- postgres_data: PostgreSQL database files.
+- uploads_data: Uploaded attachments (/app/wwwroot/uploads).

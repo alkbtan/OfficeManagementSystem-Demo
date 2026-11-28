@@ -36,17 +36,28 @@ export const documentService = {
   },
 
   create: async (data: FormData): Promise<Document> => {
-    const response = await api.post("/Documents", data);
+    const response = await api.post("/Documents", data, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
     return response.data;
   },
 
   update: async (id: number, data: FormData): Promise<Document> => {
-    const response = await api.put(`/Documents/${id}`, data);
+    const response = await api.put(`/Documents/${id}`, data, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
     return response.data;
   },
 
   delete: async (id: number): Promise<void> => {
     await api.delete(`/Documents/${id}`);
+  },
+
+  download: async (id: number): Promise<Blob> => {
+    const response = await api.get(`/Documents/download/${id}`, {
+      responseType: "blob",
+    });
+    return response.data;
   },
 };
 

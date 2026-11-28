@@ -1,0 +1,51 @@
+﻿services:
+  db:
+    image: postgres:16-alpine
+    container_name: testflyqa-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: OfficeManagement
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ChangeMeStrongPassword123!
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d OfficeManagement"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend/backend
+      dockerfile: Dockerfile
+    container_name: testflyqa-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:10000
+      ConnectionStrings__DefaultConnection: Host=db;Port=5432;Database=OfficeManagement;Username=postgres;Password=ChangeMeStrongPassword123!
+    volumes:
+      - uploads_data:/app/wwwroot/uploads
+    ports:
+      - "5149:10000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: testflyqa-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  postgres_data:
+  uploads_data:

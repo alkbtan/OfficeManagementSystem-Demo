@@ -1,14 +1,14 @@
-import axios from "axios";
+﻿import axios from "axios";
 
 const api = axios.create({
-  baseURL: "http://localhost:5149/api",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5149/api",
   headers: {
     "Content-Type": "application/json",
   },
   timeout: 30000,
 });
 
-// Add token to every request
+// Add JWT token to every outgoing request
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem("token");
@@ -16,6 +16,7 @@ api.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
 
+    // Let browser set multipart boundary automatically for FormData
     if (config.data instanceof FormData) {
       delete config.headers["Content-Type"];
     }
@@ -27,7 +28,6 @@ api.interceptors.request.use(
   }
 );
 
-// Get current language and forbidden message
 const getForbiddenMessage = (): string => {
   const lang = localStorage.getItem("language") || "en";
   return lang === "pt"
@@ -42,11 +42,10 @@ const getNetworkErrorMessage = (): string => {
     : "Network error - please check if backend is running";
 };
 
-// Handle error responses
+// Handle global HTTP error responses
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Network error
     if (!error.response) {
       console.error("Network error - please check if backend is running");
       return Promise.reject(new Error(getNetworkErrorMessage()));
@@ -54,26 +53,22 @@ api.interceptors.response.use(
 
     const status = error.response.status;
 
-    // 401 Unauthorized → logout
     if (status === 401) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
       window.location.href = "/login";
     }
 
-    // 403 Forbidden → permission message
     if (status === 403) {
       error.response.data = {
         message: getForbiddenMessage(),
       };
     }
 
-    // 404 Not Found
     if (status === 404) {
       console.error("API endpoint not found:", error.config?.url);
     }
 
-    // 500+ Server error
     if (status >= 500) {
       console.error("Server error:", error.response.data);
     }

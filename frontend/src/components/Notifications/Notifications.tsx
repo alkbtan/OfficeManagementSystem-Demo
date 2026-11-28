@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+﻿import { useState, useEffect, useRef } from "react";
 import {
   IconButton,
   Badge,
@@ -68,7 +68,7 @@ function Notifications() {
   const [loading, setLoading] = useState(false);
   const [tabValue, setTabValue] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
 
   const loadSavedNotifications = (): Notification[] => {

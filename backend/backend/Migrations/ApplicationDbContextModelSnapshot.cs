@@ -554,12 +554,10 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ApprovalDocumentPath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("ApprovedBy")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -567,17 +565,14 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("BoletoFilePath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("BriefDescription")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
                     b.Property<string>("Classification")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
@@ -585,7 +580,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("CreatedBy")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
@@ -598,7 +592,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Floor")
-                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
@@ -606,7 +599,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("InvoiceNumber")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -616,7 +608,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<string>("ItemId")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -624,34 +615,28 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("PaymentMethod")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
                     b.Property<string>("PaymentReceiptPath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("Priority")
-                        .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Medium");
 
                     b.Property<string>("ProductLink")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("Project")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("PurchaseDataFilePath")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
@@ -662,7 +647,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("integer");
 
                     b.Property<string>("RequestNumber")
-                        .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
 
@@ -672,7 +656,6 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.Property<string>("Responsible")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
@@ -681,19 +664,16 @@ namespace OfficeManagementAPI.Migrations
                         .HasColumnType("numeric(18,2)");
 
                     b.Property<string>("Status")
-                        .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasDefaultValue("Collecting Information");
 
                     b.Property<string>("Supplier")
-                        .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
                     b.Property<string>("TicketLink")
-                        .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
