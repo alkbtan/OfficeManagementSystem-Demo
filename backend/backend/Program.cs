@@ -85,9 +85,23 @@ using (var scope = app.Services.CreateScope())
     if (!context.Users.Any())
     {
         context.Users.AddRange(
-            new User { Username = "kinoura.youssef", Name = "Kinoura Youssef", Email = "kinour.youssef@testflyqa.com", Password = BCrypt.Net.BCrypt.HashPassword("123456"), Role = "Admin", Status = "Active", CreatedAt = DateTime.UtcNow },
-            new User { Username = "admin", Name = "System Admin", Email = "admin@example.com", Password = BCrypt.Net.BCrypt.HashPassword("admin123"), Role = "Admin", Status = "Active", CreatedAt = DateTime.UtcNow }
+            new User { Username = "kinoura.youssef", Name = "Kinoura Youssef", Email = "kinour.youssef@testflyqa.com", Password = BCrypt.Net.BCrypt.HashPassword("P@ssw0rd@1234"), Role = "Admin", Status = "Active", CreatedAt = DateTime.UtcNow },
+            new User { Username = "admin", Name = "System Admin", Email = "admin@example.com", Password = BCrypt.Net.BCrypt.HashPassword("P@ssw0rd@Admin"), Role = "Admin", Status = "Active", CreatedAt = DateTime.UtcNow }
         );
+        context.SaveChanges();
+    }
+
+    // Upgrade legacy default passwords if still unchanged
+    var kinouraUser = context.Users.FirstOrDefault(u => u.Username == "kinoura.youssef");
+    if (kinouraUser != null && BCrypt.Net.BCrypt.Verify("123456", kinouraUser.Password))
+    {
+        kinouraUser.Password = BCrypt.Net.BCrypt.HashPassword("P@ssw0rd@1234");
+        context.SaveChanges();
+    }
+    var adminUser = context.Users.FirstOrDefault(u => u.Username == "admin");
+    if (adminUser != null && BCrypt.Net.BCrypt.Verify("admin123", adminUser.Password))
+    {
+        adminUser.Password = BCrypt.Net.BCrypt.HashPassword("P@ssw0rd@Admin");
         context.SaveChanges();
     }
 
@@ -142,3 +156,4 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.Run();
+

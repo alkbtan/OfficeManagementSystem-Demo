@@ -13,9 +13,10 @@ Internal full-stack Office Management System built with React, TypeScript, Mater
 
 ## Default Login Credentials
 Change default passwords immediately after first login.
-- Admin: kinoura.youssef / 123456
-- Admin: admin / admin123
+- Admin: kinoura.youssef / P@ssw0rd@1234
+- Admin: admin / P@ssw0rd@Admin
 
 ## Persistent Volumes
 - postgres_data: PostgreSQL database files.
 - uploads_data: Uploaded attachments (/app/wwwroot/uploads).
+
